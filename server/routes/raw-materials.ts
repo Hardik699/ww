@@ -49,6 +49,18 @@ export interface RMPriceLog {
   changedBy: string;
 }
 
+export interface RawMaterialLog {
+  _id?: ObjectId;
+  rawMaterialId: string;
+  actionType: string; // PRICE_UPDATE, VENDOR_UPDATE, UNIT_UPDATE, GST_UPDATE, RAW_MATERIAL_EDIT, RAW_MATERIAL_DELETE
+  fieldName?: string; // name, categoryId, subCategoryId, unitId, hsnCode, etc.
+  oldValue?: any;
+  newValue?: any;
+  changedByUserName: string;
+  changedAt: Date;
+  ipAddress?: string;
+}
+
 // Get next RM code
 const getNextRMCode = async (db: any): Promise<string> => {
   const appData = await db
