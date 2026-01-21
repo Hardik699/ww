@@ -40,6 +40,7 @@ import {
   handleUploadRawMaterials,
   handleExportRawMaterials,
   handleSyncLatestRMPrice,
+  handleGetRawMaterialLogs,
 } from "./routes/raw-materials";
 import {
   handleGetRecipes,
