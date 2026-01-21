@@ -996,7 +996,7 @@ export const handleGetRawMaterialLogs: RequestHandler = async (req, res) => {
 
     const logs = await db
       .collection("raw_material_logs")
-      .find({ rawMaterialId })
+      .find({ rawMaterialId: rawMaterialId as string })
       .sort({ changedAt: -1 })
       .toArray();
 
