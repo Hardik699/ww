@@ -990,6 +990,12 @@ export default function RMDetail() {
 
   return (
     <Layout title={`${rawMaterial.code} - ${rawMaterial.name}`}>
+      <RawMaterialLogs
+        isOpen={showLogsModal}
+        onClose={() => setShowLogsModal(false)}
+        rawMaterialId={id || ""}
+        rawMaterialName={rawMaterial.name}
+      />
       <div className="space-y-6">
         {/* Message Alert */}
         {message && (
