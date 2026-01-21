@@ -461,6 +461,7 @@ export default function RMDetail() {
           quantity: parseFloat(addPriceFormData.quantity),
           price: parseFloat(addPriceFormData.price),
           billNumber: addPriceFormData.billNumber,
+          createdBy: localStorage.getItem("username") || "admin",
         }),
       });
 
