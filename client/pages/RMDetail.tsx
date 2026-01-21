@@ -368,7 +368,10 @@ export default function RMDetail() {
       const response = await fetch(`/api/raw-materials/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editFormData),
+        body: JSON.stringify({
+          ...editFormData,
+          changedBy: localStorage.getItem("username") || "admin",
+        }),
       });
 
       const data = await response.json();
