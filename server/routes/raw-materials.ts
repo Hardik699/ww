@@ -879,3 +879,33 @@ export const handleDeleteRMPriceLog: RequestHandler = async (req, res) => {
     res.status(500).json({ success: false, message: "Server error" });
   }
 };
+
+// GET audit logs for a raw material
+export const handleGetRawMaterialLogs: RequestHandler = async (req, res) => {
+  if (getConnectionStatus() !== "connected") {
+    return res
+      .status(503)
+      .json({ success: false, message: "Database not connected" });
+  }
+
+  try {
+    const db = getDB();
+    if (!db)
+      return res
+        .status(503)
+        .json({ success: false, message: "Database error" });
+
+    const { rawMaterialId } = req.params;
+
+    const logs = await db
+      .collection("raw_material_logs")
+      .find({ rawMaterialId })
+      .sort({ changedAt: -1 })
+      .toArray();
+
+    res.json({ success: true, data: logs });
+  } catch (error) {
+    console.error("Error fetching raw material logs:", error);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};
