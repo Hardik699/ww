@@ -100,7 +100,7 @@ export const handleGetRawMaterials: RequestHandler = async (_req, res) => {
 
     const rawMaterials = await db
       .collection("raw_materials")
-      .find({})
+      .find({ is_deleted: { $ne: true } })
       .sort({ updatedAt: -1 })
       .toArray();
 
