@@ -38,10 +38,21 @@ export default function RawMaterialLogs({
   const fetchLogs = async () => {
     try {
       setLoading(true);
-      const response = await fetch(
-        `/api/raw-materials/${rawMaterialId}/logs`
-      );
+      const url = `/api/raw-materials/${rawMaterialId}/logs`;
+      console.log("Fetching logs from:", url);
+      const response = await fetch(url);
+
+      console.log("Response status:", response.status);
+      console.log("Response headers:", response.headers.get("content-type"));
+
+      if (!response.ok) {
+        const text = await response.text();
+        console.error("Error response:", text);
+        throw new Error(`HTTP ${response.status}: ${text.substring(0, 100)}`);
+      }
+
       const data = await response.json();
+      console.log("Logs data:", data);
       if (data.success && Array.isArray(data.data)) {
         setLogs(data.data);
       }
