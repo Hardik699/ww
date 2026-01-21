@@ -160,6 +160,7 @@ export async function createServer() {
     handleGetRMVendorPrices,
   );
   app.get("/api/raw-materials/:rawMaterialId/price-logs", handleGetRMPriceLogs);
+  app.get("/api/raw-materials/:rawMaterialId/logs", handleGetRawMaterialLogs);
   app.delete(
     "/api/raw-materials/:rawMaterialId/price-logs/:logId",
     handleDeleteRMPriceLog,
