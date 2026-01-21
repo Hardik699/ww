@@ -318,6 +318,12 @@ async function initializeCollections() {
       console.log("✅ RM Price Logs collection initialized");
     }
 
+    // Create RM audit logs collection (for tracking all edits and deletes)
+    if (!collectionNames.includes("raw_material_logs")) {
+      await db.createCollection("raw_material_logs");
+      console.log("✅ Raw Material Logs collection initialized");
+    }
+
     // Create recipes collection
     if (!collectionNames.includes("recipes")) {
       await db.createCollection("recipes");

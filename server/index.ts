@@ -40,6 +40,7 @@ import {
   handleUploadRawMaterials,
   handleExportRawMaterials,
   handleSyncLatestRMPrice,
+  handleGetRawMaterialLogs,
 } from "./routes/raw-materials";
 import {
   handleGetRecipes,
@@ -84,7 +85,9 @@ export async function createServer() {
       try {
         return orig.call(this, path, ...handlers);
       } catch (err) {
-        console.error(`Route registration failed for method=${method} path=${String(path)}`);
+        console.error(
+          `Route registration failed for method=${method} path=${String(path)}`,
+        );
         console.error(err);
         throw err;
       }
@@ -160,6 +163,7 @@ export async function createServer() {
     handleGetRMVendorPrices,
   );
   app.get("/api/raw-materials/:rawMaterialId/price-logs", handleGetRMPriceLogs);
+  app.get("/api/raw-materials/:rawMaterialId/logs", handleGetRawMaterialLogs);
   app.delete(
     "/api/raw-materials/:rawMaterialId/price-logs/:logId",
     handleDeleteRMPriceLog,
@@ -193,7 +197,10 @@ export async function createServer() {
   app.post("/api/quotations", handleCreateQuotation);
   app.put("/api/quotations/:quotationId", handleUpdateQuotation);
   app.delete("/api/quotations/:quotationId", handleDeleteQuotation);
-  app.post("/api/quotations/:quotationId/items/:quotationItemId/change-vendor", handleChangeQuotationVendor);
+  app.post(
+    "/api/quotations/:quotationId/items/:quotationItemId/change-vendor",
+    handleChangeQuotationVendor,
+  );
   app.get("/api/quotations/:quotationId/logs", handleGetQuotationLogs);
 
   // User management routes

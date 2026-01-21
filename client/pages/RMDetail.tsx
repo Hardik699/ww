@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Layout } from "@/components/Layout";
 import { LoadingSpinner } from "@/components/LoadingSpinner";
+import RawMaterialLogs from "@/components/RawMaterialLogs";
 import {
   ArrowLeft,
   Phone,
@@ -12,7 +13,6 @@ import {
   ChevronDown,
   Edit2,
   Trash2,
-  Printer,
 } from "lucide-react";
 
 interface RawMaterial {
@@ -120,6 +120,7 @@ export default function RMDetail() {
     price: "",
     billNumber: "",
   });
+  const [showLogsModal, setShowLogsModal] = useState(false);
 
   // Calculate total price whenever quantity or price changes
   const totalPrice =
@@ -366,7 +367,10 @@ export default function RMDetail() {
       const response = await fetch(`/api/raw-materials/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editFormData),
+        body: JSON.stringify({
+          ...editFormData,
+          changedBy: localStorage.getItem("username") || "admin",
+        }),
       });
 
       const data = await response.json();
@@ -399,6 +403,10 @@ export default function RMDetail() {
     try {
       const response = await fetch(`/api/raw-materials/${id}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          changedBy: localStorage.getItem("username") || "admin",
+        }),
       });
 
       const data = await response.json();
@@ -452,6 +460,7 @@ export default function RMDetail() {
           quantity: parseFloat(addPriceFormData.quantity),
           price: parseFloat(addPriceFormData.price),
           billNumber: addPriceFormData.billNumber,
+          createdBy: localStorage.getItem("username") || "admin",
         }),
       });
 
@@ -478,161 +487,6 @@ export default function RMDetail() {
       setMessage("Error adding price");
       setMessageType("error");
     }
-  };
-
-  const handlePrintPriceHistory = () => {
-    if (priceLogs.length === 0) {
-      alert("No price history to print");
-      return;
-    }
-
-    const filteredLogs = priceHistoryVendorFilter
-      ? priceLogs.filter((log) => log.vendorId === priceHistoryVendorFilter)
-      : priceLogs;
-
-    if (filteredLogs.length === 0) {
-      alert("No price history to print for this vendor");
-      return;
-    }
-
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) return;
-
-    const htmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Price History - ${rawMaterial?.name}</title>
-        <style>
-          * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-          }
-          body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            padding: 20px;
-            background: #fff;
-          }
-          .header {
-            margin-bottom: 30px;
-            border-bottom: 2px solid #0d9488;
-            padding-bottom: 20px;
-          }
-          .header h1 {
-            color: #0d9488;
-            font-size: 24px;
-            margin-bottom: 5px;
-          }
-          .header p {
-            color: #666;
-            font-size: 14px;
-          }
-          .print-date {
-            font-size: 12px;
-            color: #999;
-            margin-top: 10px;
-          }
-          table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 20px;
-          }
-          th {
-            background-color: #0d9488;
-            color: white;
-            padding: 12px;
-            text-align: left;
-            font-weight: 600;
-            border: 1px solid #0d9488;
-          }
-          td {
-            padding: 10px 12px;
-            border: 1px solid #ddd;
-            font-size: 14px;
-          }
-          tr:nth-child(even) {
-            background-color: #f9fafb;
-          }
-          tr:hover {
-            background-color: #f0fdfa;
-          }
-          .vendor-name {
-            font-weight: 600;
-            color: #1f2937;
-          }
-          .price-value {
-            color: #0d9488;
-            font-weight: 600;
-          }
-          .footer {
-            margin-top: 30px;
-            padding-top: 20px;
-            border-top: 1px solid #ddd;
-            font-size: 12px;
-            color: #666;
-            text-align: center;
-          }
-          @media print {
-            body {
-              padding: 0;
-            }
-            .header {
-              page-break-after: avoid;
-            }
-            table {
-              page-break-inside: avoid;
-            }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <h1>Price History Report</h1>
-          <p><strong>Raw Material:</strong> ${rawMaterial?.name} (${rawMaterial?.code})</p>
-          <p><strong>Category:</strong> ${rawMaterial?.categoryName}</p>
-          <p><strong>Sub Category:</strong> ${rawMaterial?.subCategoryName}</p>
-          <p><strong>Unit:</strong> ${formatUnit(rawMaterial?.unitName) || "-"}</p>
-          <div class="print-date">Generated on: ${new Date().toLocaleString("en-IN")}</div>
-        </div>
-
-        <table>
-          <thead>
-            <tr>
-              <th>Vendor</th>
-              <th>Old Price</th>
-              <th>New Price</th>
-              <th>Change Date</th>
-              <th>Changed By</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${filteredLogs
-              .map(
-                (log) => `
-              <tr>
-                <td class="vendor-name">${log.vendorName}</td>
-                <td class="price-value">₹${log.oldPrice.toFixed(2)}/${formatUnit(log.unitName) || ""}</td>
-                <td class="price-value">₹${log.newPrice.toFixed(2)}/${formatUnit(log.unitName) || ""}</td>
-                <td>${formatDate(log.changeDate)}</td>
-                <td>${log.changedBy}</td>
-              </tr>
-            `,
-              )
-              .join("")}
-          </tbody>
-        </table>
-
-        <div class="footer">
-          <p>This is an auto-generated report. For any discrepancies, please contact administration.</p>
-        </div>
-      </body>
-      </html>
-    `;
-
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
-    printWindow.print();
   };
 
   const formatUnit = (u?: string | null) => {
@@ -988,6 +842,12 @@ export default function RMDetail() {
 
   return (
     <Layout title={`${rawMaterial.code} - ${rawMaterial.name}`}>
+      <RawMaterialLogs
+        isOpen={showLogsModal}
+        onClose={() => setShowLogsModal(false)}
+        rawMaterialId={id || ""}
+        rawMaterialName={rawMaterial.name}
+      />
       <div className="space-y-6">
         {/* Message Alert */}
         {message && (
@@ -1030,7 +890,7 @@ export default function RMDetail() {
             </div>
           </div>
 
-          {/* Edit and Delete Buttons */}
+          {/* Edit, Logs and Delete Buttons */}
           <div className="flex items-center gap-2">
             <button
               onClick={handleEditClick}
@@ -1038,6 +898,13 @@ export default function RMDetail() {
             >
               <Edit2 className="w-4 h-4" />
               Edit
+            </button>
+            <button
+              onClick={() => setShowLogsModal(true)}
+              className="flex items-center gap-2 px-4 py-2.5 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded-lg hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors font-medium text-sm"
+            >
+              <History className="w-4 h-4" />
+              Logs
             </button>
             <button
               onClick={handleDeleteRawMaterial}
