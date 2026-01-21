@@ -121,6 +121,7 @@ export default function RMDetail() {
     price: "",
     billNumber: "",
   });
+  const [showLogsModal, setShowLogsModal] = useState(false);
 
   // Calculate total price whenever quantity or price changes
   const totalPrice =
