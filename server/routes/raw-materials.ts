@@ -310,7 +310,7 @@ export const handleUpdateRawMaterial: RequestHandler = async (req, res) => {
   }
 };
 
-// DELETE raw material
+// DELETE raw material (soft delete)
 export const handleDeleteRawMaterial: RequestHandler = async (req, res) => {
   if (getConnectionStatus() !== "connected") {
     return res
@@ -326,20 +326,43 @@ export const handleDeleteRawMaterial: RequestHandler = async (req, res) => {
         .json({ success: false, message: "Database error" });
 
     const { id } = req.params;
+    const changedByUserName = (req.body?.changedBy || "admin") as string;
 
-    const result = await db
+    // Get the current raw material before deleting
+    const currentRM = await db
       .collection("raw_materials")
-      .deleteOne({ _id: new ObjectId(id as string) });
+      .findOne({ _id: new ObjectId(id as string) });
 
-    if (result.deletedCount === 0) {
+    if (!currentRM) {
       return res
         .status(404)
         .json({ success: false, message: "Raw material not found" });
     }
 
-    // Also delete associated vendor prices and price logs
-    await db.collection("rm_vendor_prices").deleteMany({ rawMaterialId: id });
-    await db.collection("rm_price_logs").deleteMany({ rawMaterialId: id });
+    // Soft delete: mark as deleted instead of hard delete
+    const result = await db
+      .collection("raw_materials")
+      .updateOne(
+        { _id: new ObjectId(id as string) },
+        { $set: { is_deleted: true, updatedAt: new Date() } }
+      );
+
+    if (result.matchedCount === 0) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Raw material not found" });
+    }
+
+    // Log the deletion
+    await db.collection("raw_material_logs").insertOne({
+      rawMaterialId: id,
+      actionType: "RAW_MATERIAL_DELETE",
+      fieldName: "status",
+      oldValue: "Active",
+      newValue: "Deleted",
+      changedByUserName,
+      changedAt: new Date(),
+    });
 
     res.json({
       success: true,
