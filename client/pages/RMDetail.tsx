@@ -13,7 +13,6 @@ import {
   ChevronDown,
   Edit2,
   Trash2,
-  Printer,
 } from "lucide-react";
 
 interface RawMaterial {
