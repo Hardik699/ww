@@ -97,19 +97,14 @@ export default function RawMaterialLogs({
     return fieldMap[fieldName || ""] || fieldName || "";
   };
 
-  const sortedLogs = sortOrder === "desc" 
-    ? logs 
-    : [...logs].reverse();
+  const sortedLogs = sortOrder === "desc" ? logs : [...logs].reverse();
 
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
       {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/50"
-        onClick={onClose}
-      />
+      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
 
       {/* Modal */}
       <div className="relative min-h-screen flex items-center justify-center p-4">
@@ -136,7 +131,9 @@ export default function RawMaterialLogs({
           <div className="flex-1 overflow-y-auto">
             {loading ? (
               <div className="p-6 text-center">
-                <p className="text-slate-500 dark:text-slate-400">Loading logs...</p>
+                <p className="text-slate-500 dark:text-slate-400">
+                  Loading logs...
+                </p>
               </div>
             ) : logs.length === 0 ? (
               <div className="p-6 text-center">

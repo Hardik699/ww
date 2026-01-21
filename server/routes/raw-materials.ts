@@ -344,7 +344,7 @@ export const handleDeleteRawMaterial: RequestHandler = async (req, res) => {
       .collection("raw_materials")
       .updateOne(
         { _id: new ObjectId(id as string) },
-        { $set: { is_deleted: true, updatedAt: new Date() } }
+        { $set: { is_deleted: true, updatedAt: new Date() } },
       );
 
     if (result.matchedCount === 0) {
@@ -389,11 +389,16 @@ export const handleUploadRawMaterials: RequestHandler = async (req, res) => {
     });
 
     if (!req.file) {
-      return res.status(400).json({ success: false, message: "No file provided" });
+      return res
+        .status(400)
+        .json({ success: false, message: "No file provided" });
     }
 
     const db = getDB();
-    if (!db) return res.status(503).json({ success: false, message: "Database error" });
+    if (!db)
+      return res
+        .status(503)
+        .json({ success: false, message: "Database error" });
 
     const text = req.file.buffer.toString("utf-8");
     const records: any[] = parse(text, {
@@ -402,129 +407,182 @@ export const handleUploadRawMaterials: RequestHandler = async (req, res) => {
       trim: true,
     });
 
-      const results: { created: number; updated: number; skipped: Array<any> } = {
-        created: 0,
-        updated: 0,
-        skipped: [],
-      };
+    const results: { created: number; updated: number; skipped: Array<any> } = {
+      created: 0,
+      updated: 0,
+      skipped: [],
+    };
 
-      for (let i = 0; i < records.length; i++) {
-        const row = records[i];
-        const rowIndex = i + 2; // header is line 1
+    for (let i = 0; i < records.length; i++) {
+      const row = records[i];
+      const rowIndex = i + 2; // header is line 1
 
-        const name = (row.rawMaterialName || row.name || "").toString().trim();
-        const categoryName = (row.category || "").toString().trim();
-        const subCategoryName = (row.subCategory || "").toString().trim();
-        const unitName = (row.unit || "").toString().trim();
-        const hsnCode = (row.hsnCode || "").toString().trim();
-        const id = row.id ? row.id.toString().trim() : undefined;
+      const name = (row.rawMaterialName || row.name || "").toString().trim();
+      const categoryName = (row.category || "").toString().trim();
+      const subCategoryName = (row.subCategory || "").toString().trim();
+      const unitName = (row.unit || "").toString().trim();
+      const hsnCode = (row.hsnCode || "").toString().trim();
+      const id = row.id ? row.id.toString().trim() : undefined;
 
-        if (!name || !categoryName || !subCategoryName) {
-          results.skipped.push({ row: rowIndex, reason: "Missing required field(s)", data: row });
+      if (!name || !categoryName || !subCategoryName) {
+        results.skipped.push({
+          row: rowIndex,
+          reason: "Missing required field(s)",
+          data: row,
+        });
+        continue;
+      }
+
+      // find category & subcategory
+      const category = await db
+        .collection("categories")
+        .findOne({ name: categoryName });
+      if (!category) {
+        results.skipped.push({
+          row: rowIndex,
+          reason: `Category not found: ${categoryName}`,
+          data: row,
+        });
+        continue;
+      }
+
+      const subcategory = await db
+        .collection("subcategories")
+        .findOne({
+          name: subCategoryName,
+          categoryId: category._id?.toString() ?? category._id,
+        });
+      // fallback: try only by name
+      if (!subcategory) {
+        const sub2 = await db
+          .collection("subcategories")
+          .findOne({ name: subCategoryName });
+        if (!sub2) {
+          results.skipped.push({
+            row: rowIndex,
+            reason: `SubCategory not found: ${subCategoryName}`,
+            data: row,
+          });
           continue;
-        }
-
-        // find category & subcategory
-        const category = await db.collection("categories").findOne({ name: categoryName });
-        if (!category) {
-          results.skipped.push({ row: rowIndex, reason: `Category not found: ${categoryName}`, data: row });
-          continue;
-        }
-
-        const subcategory = await db.collection("subcategories").findOne({ name: subCategoryName, categoryId: category._id?.toString() ?? category._id });
-        // fallback: try only by name
-        if (!subcategory) {
-          const sub2 = await db.collection("subcategories").findOne({ name: subCategoryName });
-            if (!sub2) {
-            results.skipped.push({ row: rowIndex, reason: `SubCategory not found: ${subCategoryName}`, data: row });
-            continue;
-          }
-        }
-
-        // resolve unit if exists
-        let unit: any = null;
-        if (unitName) {
-          unit = await db.collection("units").findOne({ name: unitName });
-        }
-
-        // If id present -> update
-        if (id) {
-          try {
-            const updateData: any = {
-              name,
-              categoryId: (category._id as any).toString(),
-              categoryName: category.name,
-              subCategoryName,
-              updatedAt: new Date(),
-            };
-
-            if (subcategory) updateData.subCategoryId = (subcategory._id as any).toString();
-            if (unit) {
-              updateData.unitId = (unit._id as any).toString();
-              updateData.unitName = unit.name;
-            }
-            if (hsnCode !== undefined) updateData.hsnCode = hsnCode;
-
-            const { matchedCount } = await db
-              .collection("raw_materials")
-              .updateOne({ _id: new ObjectId(id) }, { $set: updateData });
-
-            if (matchedCount === 0) {
-              results.skipped.push({ row: rowIndex, reason: `ID not found: ${id}`, data: row });
-              continue;
-            }
-
-            results.updated += 1;
-          } catch (err) {
-            results.skipped.push({ row: rowIndex, reason: `Update error: ${String(err)}`, data: row });
-          }
-        } else {
-          // create
-          try {
-            const code = await getNextRMCode(db);
-            const newRM: RawMaterial = {
-              code,
-              name,
-              categoryId: (category._id as any).toString(),
-              categoryName: category.name,
-              subCategoryId: (subcategory ? (subcategory._id as any).toString() : undefined) as any,
-              subCategoryName,
-              unitId: unit ? (unit._id as any).toString() : undefined,
-              unitName: unit ? unit.name : undefined,
-              hsnCode: hsnCode || undefined,
-              createdAt: new Date(),
-              updatedAt: new Date(),
-              createdBy: "admin",
-            };
-
-            await db.collection("raw_materials").insertOne(newRM);
-            results.created += 1;
-          } catch (err) {
-            results.skipped.push({ row: rowIndex, reason: `Create error: ${String(err)}`, data: row });
-          }
         }
       }
 
-      res.json({ success: true, data: results });
-    } catch (error) {
-      console.error("Error processing CSV:", error);
-      res.status(500).json({ success: false, message: "Server error parsing CSV" });
+      // resolve unit if exists
+      let unit: any = null;
+      if (unitName) {
+        unit = await db.collection("units").findOne({ name: unitName });
+      }
+
+      // If id present -> update
+      if (id) {
+        try {
+          const updateData: any = {
+            name,
+            categoryId: (category._id as any).toString(),
+            categoryName: category.name,
+            subCategoryName,
+            updatedAt: new Date(),
+          };
+
+          if (subcategory)
+            updateData.subCategoryId = (subcategory._id as any).toString();
+          if (unit) {
+            updateData.unitId = (unit._id as any).toString();
+            updateData.unitName = unit.name;
+          }
+          if (hsnCode !== undefined) updateData.hsnCode = hsnCode;
+
+          const { matchedCount } = await db
+            .collection("raw_materials")
+            .updateOne({ _id: new ObjectId(id) }, { $set: updateData });
+
+          if (matchedCount === 0) {
+            results.skipped.push({
+              row: rowIndex,
+              reason: `ID not found: ${id}`,
+              data: row,
+            });
+            continue;
+          }
+
+          results.updated += 1;
+        } catch (err) {
+          results.skipped.push({
+            row: rowIndex,
+            reason: `Update error: ${String(err)}`,
+            data: row,
+          });
+        }
+      } else {
+        // create
+        try {
+          const code = await getNextRMCode(db);
+          const newRM: RawMaterial = {
+            code,
+            name,
+            categoryId: (category._id as any).toString(),
+            categoryName: category.name,
+            subCategoryId: (subcategory
+              ? (subcategory._id as any).toString()
+              : undefined) as any,
+            subCategoryName,
+            unitId: unit ? (unit._id as any).toString() : undefined,
+            unitName: unit ? unit.name : undefined,
+            hsnCode: hsnCode || undefined,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            createdBy: "admin",
+          };
+
+          await db.collection("raw_materials").insertOne(newRM);
+          results.created += 1;
+        } catch (err) {
+          results.skipped.push({
+            row: rowIndex,
+            reason: `Create error: ${String(err)}`,
+            data: row,
+          });
+        }
+      }
     }
+
+    res.json({ success: true, data: results });
+  } catch (error) {
+    console.error("Error processing CSV:", error);
+    res
+      .status(500)
+      .json({ success: false, message: "Server error parsing CSV" });
+  }
 };
 
 // Export all raw materials as CSV
 export const handleExportRawMaterials: RequestHandler = async (_req, res) => {
   if (getConnectionStatus() !== "connected") {
-    return res.status(503).json({ success: false, message: "Database not connected" });
+    return res
+      .status(503)
+      .json({ success: false, message: "Database not connected" });
   }
 
   try {
     const db = getDB();
-    if (!db) return res.status(503).json({ success: false, message: "Database error" });
+    if (!db)
+      return res
+        .status(503)
+        .json({ success: false, message: "Database error" });
 
-    const rawMaterials = await db.collection("raw_materials").find({}).toArray();
+    const rawMaterials = await db
+      .collection("raw_materials")
+      .find({})
+      .toArray();
 
-    const headers = ["id", "rawMaterialName", "category", "subCategory", "unit", "hsnCode"];
+    const headers = [
+      "id",
+      "rawMaterialName",
+      "category",
+      "subCategory",
+      "unit",
+      "hsnCode",
+    ];
 
     const lines = [headers.join(",")];
     for (const rm of rawMaterials) {
@@ -541,7 +599,10 @@ export const handleExportRawMaterials: RequestHandler = async (_req, res) => {
 
     const csv = lines.join("\n");
     res.setHeader("Content-Type", "text/csv");
-    res.setHeader("Content-Disposition", `attachment; filename="raw-materials-export.csv"`);
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="raw-materials-export.csv"`,
+    );
     res.send(csv);
   } catch (error) {
     console.error("Error exporting CSV:", error);
@@ -602,10 +663,12 @@ export const handleAddRMVendorPrice: RequestHandler = async (req, res) => {
     }
 
     // Check if this vendor already has a price for this RM
-    const existingVendorPrice = await db.collection("rm_vendor_prices").findOne({
-      rawMaterialId: new ObjectId(rawMaterialId),
-      vendorId: new ObjectId(vendorId)
-    });
+    const existingVendorPrice = await db
+      .collection("rm_vendor_prices")
+      .findOne({
+        rawMaterialId: new ObjectId(rawMaterialId),
+        vendorId: new ObjectId(vendorId),
+      });
 
     let oldPrice = null;
     if (existingVendorPrice) {
@@ -662,26 +725,45 @@ export const handleAddRMVendorPrice: RequestHandler = async (req, res) => {
 
     // Propagate price change to recipes that include this raw material
     try {
-      const affectedItems = await db.collection("recipe_items").find({ rawMaterialId }).toArray();
-      const recipeIds = Array.from(new Set(affectedItems.map((it: any) => it.recipeId)));
+      const affectedItems = await db
+        .collection("recipe_items")
+        .find({ rawMaterialId })
+        .toArray();
+      const recipeIds = Array.from(
+        new Set(affectedItems.map((it: any) => it.recipeId)),
+      );
 
       for (const recipeId of recipeIds) {
-        const recipe = await db.collection("recipes").findOne({ _id: new ObjectId(recipeId) });
+        const recipe = await db
+          .collection("recipes")
+          .findOne({ _id: new ObjectId(recipeId) });
         if (!recipe) continue;
 
         let anyChange = false;
 
         // Update each matching item in the recipe
-        for (const it of affectedItems.filter((a: any) => a.recipeId === recipeId)) {
+        for (const it of affectedItems.filter(
+          (a: any) => a.recipeId === recipeId,
+        )) {
           const oldItemPrice = it.price;
           if (oldItemPrice !== price) {
             const newTotalPrice = (it.quantity || 0) * price;
-            const newPricePerKg = it.yield ? newTotalPrice / it.yield : undefined;
+            const newPricePerKg = it.yield
+              ? newTotalPrice / it.yield
+              : undefined;
 
-            await db.collection("recipe_items").updateOne(
-              { _id: it._id },
-              { $set: { price, totalPrice: newTotalPrice, pricePerKg: newPricePerKg } },
-            );
+            await db
+              .collection("recipe_items")
+              .updateOne(
+                { _id: it._id },
+                {
+                  $set: {
+                    price,
+                    totalPrice: newTotalPrice,
+                    pricePerKg: newPricePerKg,
+                  },
+                },
+              );
 
             // Log the change for this recipe
             await db.collection("recipe_logs").insertOne({
@@ -702,17 +784,29 @@ export const handleAddRMVendorPrice: RequestHandler = async (req, res) => {
 
         // Recalculate recipe totals and create a history snapshot if any item changed
         if (anyChange) {
-          const updatedItems = await db.collection("recipe_items").find({ recipeId }).toArray();
+          const updatedItems = await db
+            .collection("recipe_items")
+            .find({ recipeId })
+            .toArray();
           const totalRawMaterialCost = updatedItems.reduce(
             (sum: number, x: any) => sum + (x.totalPrice || 0),
             0,
           );
-          const pricePerUnit = recipe.batchSize > 0 ? totalRawMaterialCost / recipe.batchSize : 0;
+          const pricePerUnit =
+            recipe.batchSize > 0 ? totalRawMaterialCost / recipe.batchSize : 0;
 
-          await db.collection("recipes").updateOne(
-            { _id: new ObjectId(recipeId) },
-            { $set: { totalRawMaterialCost, pricePerUnit: parseFloat(pricePerUnit.toFixed(2)), updatedAt: new Date() } },
-          );
+          await db
+            .collection("recipes")
+            .updateOne(
+              { _id: new ObjectId(recipeId) },
+              {
+                $set: {
+                  totalRawMaterialCost,
+                  pricePerUnit: parseFloat(pricePerUnit.toFixed(2)),
+                  updatedAt: new Date(),
+                },
+              },
+            );
 
           const historySnapshot = {
             recipeId,
@@ -803,8 +897,6 @@ export const handleGetRMPriceLogs: RequestHandler = async (req, res) => {
     res.status(500).json({ success: false, message: "Server error" });
   }
 };
-;
-
 // POST sync latest vendor price for a raw material and propagate to recipes
 export const handleSyncLatestRMPrice: RequestHandler = async (req, res) => {
   if (getConnectionStatus() !== "connected") {
@@ -842,7 +934,10 @@ export const handleSyncLatestRMPrice: RequestHandler = async (req, res) => {
       .toArray();
 
     if (!latestPrice || latestPrice.length === 0) {
-      return res.json({ success: false, message: "No vendor prices found for this RM" });
+      return res.json({
+        success: false,
+        message: "No vendor prices found for this RM",
+      });
     }
 
     const latest = latestPrice[0];
@@ -851,7 +946,11 @@ export const handleSyncLatestRMPrice: RequestHandler = async (req, res) => {
 
     // No change
     if (rm.lastAddedPrice === price) {
-      return res.json({ success: true, message: "No price change", data: { price } });
+      return res.json({
+        success: true,
+        message: "No price change",
+        data: { price },
+      });
     }
 
     // Update raw material last price
@@ -868,26 +967,43 @@ export const handleSyncLatestRMPrice: RequestHandler = async (req, res) => {
     );
 
     // Propagate to recipes
-    const affectedItems = await db.collection("recipe_items").find({ rawMaterialId }).toArray();
-    const recipeIds = Array.from(new Set(affectedItems.map((it: any) => it.recipeId)));
+    const affectedItems = await db
+      .collection("recipe_items")
+      .find({ rawMaterialId })
+      .toArray();
+    const recipeIds = Array.from(
+      new Set(affectedItems.map((it: any) => it.recipeId)),
+    );
     const updatedRecipes: string[] = [];
 
     for (const recipeId of recipeIds) {
-      const recipe = await db.collection("recipes").findOne({ _id: new ObjectId(recipeId) });
+      const recipe = await db
+        .collection("recipes")
+        .findOne({ _id: new ObjectId(recipeId) });
       if (!recipe) continue;
 
       let anyChange = false;
 
-      for (const it of affectedItems.filter((a: any) => a.recipeId === recipeId)) {
+      for (const it of affectedItems.filter(
+        (a: any) => a.recipeId === recipeId,
+      )) {
         const oldItemPrice = it.price;
         if (oldItemPrice !== price) {
           const newTotalPrice = (it.quantity || 0) * price;
           const newPricePerKg = it.yield ? newTotalPrice / it.yield : undefined;
 
-          await db.collection("recipe_items").updateOne(
-            { _id: it._id },
-            { $set: { price, totalPrice: newTotalPrice, pricePerKg: newPricePerKg } },
-          );
+          await db
+            .collection("recipe_items")
+            .updateOne(
+              { _id: it._id },
+              {
+                $set: {
+                  price,
+                  totalPrice: newTotalPrice,
+                  pricePerKg: newPricePerKg,
+                },
+              },
+            );
 
           await db.collection("recipe_logs").insertOne({
             recipeId,
@@ -906,17 +1022,29 @@ export const handleSyncLatestRMPrice: RequestHandler = async (req, res) => {
       }
 
       if (anyChange) {
-        const updatedItems = await db.collection("recipe_items").find({ recipeId }).toArray();
+        const updatedItems = await db
+          .collection("recipe_items")
+          .find({ recipeId })
+          .toArray();
         const totalRawMaterialCost = updatedItems.reduce(
           (sum: number, x: any) => sum + (x.totalPrice || 0),
           0,
         );
-        const pricePerUnit = recipe.batchSize > 0 ? totalRawMaterialCost / recipe.batchSize : 0;
+        const pricePerUnit =
+          recipe.batchSize > 0 ? totalRawMaterialCost / recipe.batchSize : 0;
 
-        await db.collection("recipes").updateOne(
-          { _id: new ObjectId(recipeId) },
-          { $set: { totalRawMaterialCost, pricePerUnit: parseFloat(pricePerUnit.toFixed(2)), updatedAt: new Date() } },
-        );
+        await db
+          .collection("recipes")
+          .updateOne(
+            { _id: new ObjectId(recipeId) },
+            {
+              $set: {
+                totalRawMaterialCost,
+                pricePerUnit: parseFloat(pricePerUnit.toFixed(2)),
+                updatedAt: new Date(),
+              },
+            },
+          );
 
         const historySnapshot = {
           recipeId,
@@ -935,7 +1063,11 @@ export const handleSyncLatestRMPrice: RequestHandler = async (req, res) => {
       }
     }
 
-    res.json({ success: true, message: "Price synced and recipes updated", data: { price, updatedRecipes } });
+    res.json({
+      success: true,
+      message: "Price synced and recipes updated",
+      data: { price, updatedRecipes },
+    });
   } catch (error) {
     console.error("Error syncing latest RM price:", error);
     res.status(500).json({ success: false, message: "Server error" });
@@ -958,16 +1090,20 @@ export const handleDeleteRMPriceLog: RequestHandler = async (req, res) => {
         .json({ success: false, message: "Database error" });
 
     const { rawMaterialId, logId } = req.params;
-    const rawMaterialIdStr = Array.isArray(rawMaterialId) ? rawMaterialId[0] : rawMaterialId;
+    const rawMaterialIdStr = Array.isArray(rawMaterialId)
+      ? rawMaterialId[0]
+      : rawMaterialId;
     const logIdStr = Array.isArray(logId) ? logId[0] : logId;
 
     const result = await db.collection("rm_price_logs").deleteOne({
       _id: new ObjectId(logIdStr),
-      rawMaterialId: new ObjectId(rawMaterialIdStr)
+      rawMaterialId: new ObjectId(rawMaterialIdStr),
     });
 
     if (result.deletedCount === 0) {
-      return res.status(404).json({ success: false, message: "Price log not found" });
+      return res
+        .status(404)
+        .json({ success: false, message: "Price log not found" });
     }
 
     res.json({ success: true, message: "Price log deleted successfully" });

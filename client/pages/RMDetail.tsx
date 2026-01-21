@@ -489,7 +489,6 @@ export default function RMDetail() {
     }
   };
 
-
   const formatUnit = (u?: string | null) => {
     if (!u) return null;
     const s = u.toLowerCase().trim();
