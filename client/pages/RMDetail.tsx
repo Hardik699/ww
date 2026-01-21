@@ -401,6 +401,10 @@ export default function RMDetail() {
     try {
       const response = await fetch(`/api/raw-materials/${id}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          changedBy: localStorage.getItem("username") || "admin",
+        }),
       });
 
       const data = await response.json();
