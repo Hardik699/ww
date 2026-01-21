@@ -203,6 +203,17 @@ export const handleUpdateRawMaterial: RequestHandler = async (req, res) => {
       hsnCode,
     } = req.body;
 
+    // Get the current raw material before updating
+    const currentRM = await db
+      .collection("raw_materials")
+      .findOne({ _id: new ObjectId(id as string) });
+
+    if (!currentRM) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Raw material not found" });
+    }
+
     const updateData: any = {
       updatedAt: new Date(),
     };
@@ -224,6 +235,69 @@ export const handleUpdateRawMaterial: RequestHandler = async (req, res) => {
       return res
         .status(404)
         .json({ success: false, message: "Raw material not found" });
+    }
+
+    // Log each field change
+    const changedByUserName = (req.body.changedBy || "admin") as string;
+
+    if (name && currentRM.name !== name) {
+      await db.collection("raw_material_logs").insertOne({
+        rawMaterialId: id,
+        actionType: "RAW_MATERIAL_EDIT",
+        fieldName: "name",
+        oldValue: currentRM.name,
+        newValue: name,
+        changedByUserName,
+        changedAt: new Date(),
+      });
+    }
+
+    if (categoryId && currentRM.categoryId !== categoryId) {
+      await db.collection("raw_material_logs").insertOne({
+        rawMaterialId: id,
+        actionType: "RAW_MATERIAL_EDIT",
+        fieldName: "categoryId",
+        oldValue: currentRM.categoryName,
+        newValue: categoryName,
+        changedByUserName,
+        changedAt: new Date(),
+      });
+    }
+
+    if (subCategoryId && currentRM.subCategoryId !== subCategoryId) {
+      await db.collection("raw_material_logs").insertOne({
+        rawMaterialId: id,
+        actionType: "RAW_MATERIAL_EDIT",
+        fieldName: "subCategoryId",
+        oldValue: currentRM.subCategoryName,
+        newValue: subCategoryName,
+        changedByUserName,
+        changedAt: new Date(),
+      });
+    }
+
+    if (unitId && currentRM.unitId !== unitId) {
+      await db.collection("raw_material_logs").insertOne({
+        rawMaterialId: id,
+        actionType: "UNIT_UPDATE",
+        fieldName: "unitId",
+        oldValue: currentRM.unitName,
+        newValue: unitName,
+        changedByUserName,
+        changedAt: new Date(),
+      });
+    }
+
+    if (hsnCode !== undefined && currentRM.hsnCode !== hsnCode) {
+      await db.collection("raw_material_logs").insertOne({
+        rawMaterialId: id,
+        actionType: "RAW_MATERIAL_EDIT",
+        fieldName: "hsnCode",
+        oldValue: currentRM.hsnCode,
+        newValue: hsnCode,
+        changedByUserName,
+        changedAt: new Date(),
+      });
     }
 
     res.json({
